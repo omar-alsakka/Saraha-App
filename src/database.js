@@ -1,7 +1,9 @@
-import mongoose from 'mongoose'
+const mongoose = require('mongoose')
 
-export async function connectDatabase(): Promise<void> {
+async function connectDatabase() {
   const uri = process.env.MONGO_URI
   if (!uri) throw new Error('MONGO_URI is required')
   await mongoose.connect(uri)
 }
+
+module.exports = connectDatabase

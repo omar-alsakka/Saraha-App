@@ -1,13 +1,12 @@
-import { Router } from 'express'
-import { AuthRequest, AnonymousMessage, Conversation, IdentityRequest, User } from './models'
-import { asyncHandler } from './utils'
-import { requireAuth } from './middleware'
+const express = require('express')
+const { AnonymousMessage, Conversation, IdentityRequest, User } = require('./models')
+const { asyncHandler } = require('./utils')
+const { requireAuth } = require('./middleware')
 
-const router = Router()
+const router = express.Router()
 
 router.post('/messages', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
-  const { receiver_username, content } = req.body as { receiver_username?: string; content?: string }
+  const { receiver_username, content } = req.body
   if (!receiver_username || !content) {
     res.status(400).json({ error: 'receiver_username and content are required' })
     return
@@ -18,18 +17,17 @@ router.post('/messages', requireAuth, asyncHandler(async (req, res) => {
     res.status(404).json({ error: 'Receiver not found' })
     return
   }
-  if (receiver.id === authReq.user.id) {
+  if (receiver.id === req.user.id) {
     res.status(400).json({ error: "You can't send a message to yourself" })
     return
   }
 
-  const message = await AnonymousMessage.create({ sender_id: authReq.user.id, receiver_id: receiver._id, content })
+  const message = await AnonymousMessage.create({ sender_id: req.user.id, receiver_id: receiver._id, content })
   res.status(201).json({ message: 'Sent anonymously', message_id: message.id })
 }))
 
 router.get('/messages', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
-  const messages = await AnonymousMessage.find({ receiver_id: authReq.user.id }).sort({ createdAt: -1 })
+  const messages = await AnonymousMessage.find({ receiver_id: req.user.id }).sort({ createdAt: -1 })
   const items = await Promise.all(messages.map(async (message) => {
     const request = await IdentityRequest.findOne({ message_id: message._id })
     let identity = null
@@ -53,13 +51,12 @@ router.get('/messages', requireAuth, asyncHandler(async (req, res) => {
 }))
 
 router.post('/messages/:id/reveal-request', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
   const message = await AnonymousMessage.findById(req.params.id)
   if (!message) {
     res.status(404).json({ error: 'Message not found' })
     return
   }
-  if (message.receiver_id.toString() !== authReq.user.id) {
+  if (message.receiver_id.toString() !== req.user.id) {
     res.status(403).json({ error: 'Not your message' })
     return
   }
@@ -69,13 +66,12 @@ router.post('/messages/:id/reveal-request', requireAuth, asyncHandler(async (req
     res.status(409).json({ error: 'Request already exists', status: existing.status })
     return
   }
-  const request = await IdentityRequest.create({ message_id: message._id, receiver_id: authReq.user.id })
+  const request = await IdentityRequest.create({ message_id: message._id, receiver_id: req.user.id })
   res.status(201).json({ message: 'Request sent', request_id: request.id, status: request.status })
 }))
 
 router.get('/reveal-requests', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
-  const messages = await AnonymousMessage.find({ sender_id: authReq.user.id }).select('_id content')
+  const messages = await AnonymousMessage.find({ sender_id: req.user.id }).select('_id content')
   const requests = await IdentityRequest.find({ message_id: { $in: messages.map((message) => message._id) } }).sort({ createdAt: -1 })
   res.json(requests.map((request) => ({
     ...request.toObject(),
@@ -84,14 +80,13 @@ router.get('/reveal-requests', requireAuth, asyncHandler(async (req, res) => {
 }))
 
 router.post('/reveal-requests/:id/accept', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
   const request = await IdentityRequest.findById(req.params.id)
   if (!request) {
     res.status(404).json({ error: 'Request not found' })
     return
   }
   const message = await AnonymousMessage.findById(request.message_id)
-  if (!message || message.sender_id.toString() !== authReq.user.id) {
+  if (!message || message.sender_id.toString() !== req.user.id) {
     res.status(403).json({ error: 'Not your message' })
     return
   }
@@ -107,14 +102,13 @@ router.post('/reveal-requests/:id/accept', requireAuth, asyncHandler(async (req,
 }))
 
 router.post('/reveal-requests/:id/refuse', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
   const request = await IdentityRequest.findById(req.params.id)
   if (!request) {
     res.status(404).json({ error: 'Request not found' })
     return
   }
   const message = await AnonymousMessage.findById(request.message_id)
-  if (!message || message.sender_id.toString() !== authReq.user.id) {
+  if (!message || message.sender_id.toString() !== req.user.id) {
     res.status(403).json({ error: 'Not your message' })
     return
   }
@@ -129,8 +123,7 @@ router.post('/reveal-requests/:id/refuse', requireAuth, asyncHandler(async (req,
 }))
 
 router.post('/conversations/:id/messages', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
-  const { content } = req.body as { content?: string }
+  const { content } = req.body
   if (!content) {
     res.status(400).json({ error: 'content is required' })
     return
@@ -140,29 +133,28 @@ router.post('/conversations/:id/messages', requireAuth, asyncHandler(async (req,
     res.status(404).json({ error: 'Conversation not found' })
     return
   }
-  if (conversation.user1_id.toString() !== authReq.user.id && conversation.user2_id.toString() !== authReq.user.id) {
+  if (conversation.user1_id.toString() !== req.user.id && conversation.user2_id.toString() !== req.user.id) {
     res.status(403).json({ error: 'Not part of this conversation' })
     return
   }
 
-  conversation.messages.push({ sender_id: authReq.user.id, content, created_at: new Date() })
+  conversation.messages.push({ sender_id: req.user.id, content, created_at: new Date() })
   const saved = await conversation.save()
   const sentMessage = saved.messages[saved.messages.length - 1]
   res.status(201).json({ message: 'Sent', message_id: sentMessage.id })
 }))
 
 router.get('/conversations/:id/messages', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
   const conversation = await Conversation.findById(req.params.id)
   if (!conversation) {
     res.status(404).json({ error: 'Conversation not found' })
     return
   }
-  if (conversation.user1_id.toString() !== authReq.user.id && conversation.user2_id.toString() !== authReq.user.id) {
+  if (conversation.user1_id.toString() !== req.user.id && conversation.user2_id.toString() !== req.user.id) {
     res.status(403).json({ error: 'Not part of this conversation' })
     return
   }
   res.json(conversation.messages)
 }))
 
-export default router
+module.exports = router

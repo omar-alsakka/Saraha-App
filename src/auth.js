@@ -1,19 +1,19 @@
-import { Router } from 'express'
-import bcrypt from 'bcryptjs'
-import jwt from 'jsonwebtoken'
-import { AuthRequest, Otp, User } from './models'
-import { asyncHandler, generateOtp, sendEmail } from './utils'
-import { requireAuth } from './middleware'
+const express = require('express')
+const bcrypt = require('bcryptjs')
+const jwt = require('jsonwebtoken')
+const { User, Otp } = require('./models')
+const { asyncHandler, generateOtp, sendEmail } = require('./utils')
+const { requireAuth } = require('./middleware')
 
-const router = Router()
+const router = express.Router()
 const jwtSecret = process.env.JWT_SECRET || 'saraha-secret-key-change-me'
 
-function signToken(user: { _id: string; username: string }): string {
-  return jwt.sign({ id: user._id, username: user.username }, jwtSecret, { expiresIn: '24h' })
+function signToken(user) {
+  return jwt.sign({ id: user._id.toString(), username: user.username }, jwtSecret, { expiresIn: '24h' })
 }
 
 router.post('/signup', asyncHandler(async (req, res) => {
-  const { username, email, password } = req.body as Record<string, string>
+  const { username, email, password } = req.body
   if (!username || !email || !password) {
     res.status(400).json({ error: 'username, email and password are required' })
     return
@@ -30,7 +30,7 @@ router.post('/signup', asyncHandler(async (req, res) => {
 }))
 
 router.post('/login', asyncHandler(async (req, res) => {
-  const { username, password } = req.body as Record<string, string>
+  const { username, password } = req.body
   if (!username || !password) {
     res.status(400).json({ error: 'username and password are required' })
     return
@@ -78,7 +78,7 @@ router.post('/login', asyncHandler(async (req, res) => {
 }))
 
 router.post('/login/otp', asyncHandler(async (req, res) => {
-  const { username, code } = req.body as Record<string, string>
+  const { username, code } = req.body
   if (!username || !code) {
     res.status(400).json({ error: 'username and code are required' })
     return
@@ -110,8 +110,7 @@ router.post('/login/otp', asyncHandler(async (req, res) => {
 }))
 
 router.post('/2fa/enable', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
-  const user = await User.findById(authReq.user.id)
+  const user = await User.findById(req.user.id)
   if (!user) {
     res.status(401).json({ error: 'Invalid user' })
     return
@@ -128,14 +127,13 @@ router.post('/2fa/enable', requireAuth, asyncHandler(async (req, res) => {
 }))
 
 router.post('/2fa/confirm', requireAuth, asyncHandler(async (req, res) => {
-  const authReq = req as unknown as AuthRequest
-  const { code } = req.body as { code?: string }
+  const { code } = req.body
   if (!code) {
     res.status(400).json({ error: 'code is required' })
     return
   }
 
-  const user = await User.findById(authReq.user.id)
+  const user = await User.findById(req.user.id)
   if (!user) {
     res.status(401).json({ error: 'Invalid user' })
     return
@@ -156,4 +154,4 @@ router.post('/2fa/confirm', requireAuth, asyncHandler(async (req, res) => {
   res.json({ message: '2FA enabled' })
 }))
 
-export default router
+module.exports = router

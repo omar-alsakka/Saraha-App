@@ -1,4 +1,5 @@
-import mongoose, { Schema } from 'mongoose'
+const mongoose = require('mongoose')
+const { Schema } = mongoose
 
 const userSchema = new Schema({
   username: { type: String, required: true, unique: true },
@@ -42,17 +43,10 @@ const conversationSchema = new Schema({
   messages: { type: [conversationMessageSchema], default: [] }
 }, { timestamps: true })
 
-export interface TokenUser {
-  id: string
-  username: string
+module.exports = {
+  User: mongoose.models.User || mongoose.model('User', userSchema),
+  Otp: mongoose.models.Otp || mongoose.model('Otp', otpSchema),
+  AnonymousMessage: mongoose.models.AnonymousMessage || mongoose.model('AnonymousMessage', anonymousMessageSchema),
+  IdentityRequest: mongoose.models.IdentityRequest || mongoose.model('IdentityRequest', identityRequestSchema),
+  Conversation: mongoose.models.Conversation || mongoose.model('Conversation', conversationSchema)
 }
-
-export interface AuthRequest extends Express.Request {
-  user: TokenUser
-}
-
-export const User = mongoose.models.User || mongoose.model('User', userSchema)
-export const Otp = mongoose.models.Otp || mongoose.model('Otp', otpSchema)
-export const AnonymousMessage = mongoose.models.AnonymousMessage || mongoose.model('AnonymousMessage', anonymousMessageSchema)
-export const IdentityRequest = mongoose.models.IdentityRequest || mongoose.model('IdentityRequest', identityRequestSchema)
-export const Conversation = mongoose.models.Conversation || mongoose.model('Conversation', conversationSchema)
